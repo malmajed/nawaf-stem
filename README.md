@@ -60,3 +60,14 @@ Edit `index.html`, push to `main`. The iPad picks up the new version the next ti
 Existing Drive files and their permissions are not modified by this code. Previously installed offline clients and an older Apps Script deployment remain unchanged until updated. Historic source revisions may still contain the previous embedded configuration. Credential rotation requires separate authorization.
 
 Run regression checks with `node --test tests/photo-removal.test.js`.
+
+## NWEA MAP-style practice module (v56)
+
+Independent practice. Not affiliated with NWEA; no NWEA items, logos or scales are used.
+
+- Code: `map.js` (item bank, adaptive engine, interface). Hooks into `index.html` through one script tag and one Parent-view section. Tests: `tests/map-engine.test.js`.
+- Entry: "NWEA MAP" tile after Mathematics. Two subjects (Reading, Mathematics), four modes each: Quick Check 8-12, Diagnostic 20-25, Comprehensive 43, Learning Mission 5-10 (practice pool, with explanations).
+- Engine: own Rasch/1PL. Ability grid -4..+4 step 0.05, prior Normal(0, 1.5), log-likelihood updates, log-sum-exp normalisation, posterior mean and SD. Item choice: domain with the largest blueprint shortfall, then highest information P(1-P), seeded choice among the top few. Reading passages are kept whole; one item per maths family per test. Items used in an assessment are not reused until a parent releases them.
+- Scale: NAS = 500 + 100 x theta. Internal and experimental. Not RIT, not a percentile, not a grade equivalent. Item difficulties are author estimates and are not calibrated.
+- Storage: browser localStorage entry `nawaf-map` on the device only. Nothing from this module is written to the synced app state, the Google Sheet or `follow.html`. Official external results are entered or imported in Parent view on the device and are never stored in this repository.
+- Rollback: branch `backup-pre-map-v55` holds the app as it was before this module. To roll back: `git checkout backup-pre-map-v55 -- index.html sw.js follow.html`, delete `map.js`, bump the cache name in `sw.js`, commit and push. Device records in `nawaf-map` are untouched by a rollback.
