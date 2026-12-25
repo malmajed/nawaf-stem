@@ -71,3 +71,13 @@ Independent practice. Not affiliated with NWEA; no NWEA items, logos or scales a
 - Scale: NAS = 500 + 100 x theta. Internal and experimental. Not RIT, not a percentile, not a grade equivalent. Item difficulties are author estimates and are not calibrated.
 - Storage: browser localStorage entry `nawaf-map` on the device only. Nothing from this module is written to the synced app state, the Google Sheet or `follow.html`. Official external results are entered or imported in Parent view on the device and are never stored in this repository.
 - Rollback: branch `backup-pre-map-v55` holds the app as it was before this module. To roll back: `git checkout backup-pre-map-v55 -- index.html sw.js follow.html`, delete `map.js`, bump the cache name in `sw.js`, commit and push. Device records in `nawaf-map` are untouched by a rollback.
+
+## Space Engineer (v57)
+
+A 3D rocket building and flying game in the spirit of Kerbal Space Program. Independent and original: no Kerbal names, characters, artwork or code.
+
+- Files: `space.js` (missions, hangar, flight controls, map, logbook, parent section), `space-sim.js` (physics, no page code), `space-view.js` (3D drawing, sound), `three.min.js` (three.js r160, MIT licence). The last three load only when the track is opened, and the service worker caches them for offline use.
+- Six missions: hop, straight flight, space, orbit, satellite, Moon landing. Stars: 1 = goal, 2 = safe return (or a round orbit), 3 = prediction before launch plus logbook after. 50 XP per star.
+- Synced: `progress.spc1`-`spc6`, `time.spc`, activity log lines, and the parent's stories (`custom["spst-<mission>-<time>"]`). On the device only (`nawaf-space`): saved rockets and the full flight logbook.
+- Physics: real gravity, thrust, drag, stability, staging and orbits on a small planet, in one flight plane. Planets do not spin. Tests in `tests/space-sim.test.js` fly every mission.
+- Rollback: remove the `space.js` script tag from `index.html` and bump the cache name in `sw.js`.
