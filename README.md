@@ -98,3 +98,12 @@ A 3D rocket building and flying game in the spirit of Kerbal Space Program. Inde
 ### Help for Nawaf (v59)
 
 - One-time "What is new" card, a seven-step "How to play" guide, numbered steps on every mission page, and tours that point at the real buttons (hangar and flight; the flight waits). Tours open by themselves once and again from any ? button. Read-aloud uses the device's own voice. English and Arabic.
+
+### Design Room (v60)
+
+- Five tabs: Mission, Build, Systems, Test, Blueprint (`space-room.js`; rules and test stand in `space-sim.js`). The red button always leads to the next step. A launch needs a complete checklist, four passed tests and a signed blueprint; any change to the design clears the tests and the signature.
+- Parts go to the only place that works (`place`, `tidy`); anything that does not fit is refused with a reason.
+- Choices: fuel type and fill per stage, engine tilt, fins (none, 3 or 4, three sizes), flight computers, batteries, solar panels, steering jets, autopilot reaction. All of them change the physics.
+- Tests: wind tunnel, engine, control step response, and a full computer flight (`prove`).
+- Own missions replace Free Build: job, destination, name. Results go to the logbook; XP comes only from the numbered missions.
+- Device only: `cm`, `room`, `designs`.
