@@ -94,3 +94,7 @@ A 3D rocket building and flying game in the spirit of Kerbal Space Program. Inde
 
 - `space-learn.js`: ten lessons (working model, three facts, three questions), English and Arabic. Lessons 1 to 6 match missions 1 to 6 and open from the mission page. 10 XP per correct first answer. Synced as `progress.sps1` to `sps10`.
 - Twelve discoveries unlock by flying (device only, `nawaf-space.disc`) and appear as a card, in the radio log and in Space School.
+
+### Help for Nawaf (v59)
+
+- One-time "What is new" card, a seven-step "How to play" guide, numbered steps on every mission page, and tours that point at the real buttons (hangar and flight; the flight waits). Tours open by themselves once and again from any ? button. Read-aloud uses the device's own voice. English and Arabic.
