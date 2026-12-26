@@ -107,3 +107,8 @@ A 3D rocket building and flying game in the spirit of Kerbal Space Program. Inde
 - Tests: wind tunnel, engine, control step response, and a full computer flight (`prove`).
 - Own missions replace Free Build: job, destination, name. Results go to the logbook; XP comes only from the numbered missions.
 - Device only: `cm`, `room`, `designs`.
+
+### My ideas (v61)
+
+- Nawaf sends ideas from the 💡 button: type, what, why, how much. Baba answers in Parent view with a status and a message.
+- Synced in `custom["spid-<time>"]` and `custom["spia-<idea>-<time>"]`; every entry is a new key, so devices never overwrite each other. The text is also logged (type `space`, mission `ideas`) and lands in the sheet's `activity` tab. It is never stored in this repository.
