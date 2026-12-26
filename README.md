@@ -81,3 +81,16 @@ A 3D rocket building and flying game in the spirit of Kerbal Space Program. Inde
 - Synced: `progress.spc1`-`spc6`, `time.spc`, activity log lines, and the parent's stories (`custom["spst-<mission>-<time>"]`). On the device only (`nawaf-space`): saved rockets and the full flight logbook.
 - Physics: real gravity, thrust, drag, stability, staging and orbits on a small planet, in one flight plane. Planets do not spin. Tests in `tests/space-sim.test.js` fly every mission.
 - Rollback: remove the `space.js` script tag from `index.html` and bump the cache name in `sw.js`.
+
+### Realistic launchers and Mission Control (v58)
+
+- New parts: escape tower, nose cone, launcher tank, nine-engine cluster. Separators under an engine draw an interstage. Five ready-made launchers in Free Build; missions 4 to 6 use them as blueprints. Designs are generic: no real manufacturer's rocket, logo or livery.
+- Launch flow: GO/NO-GO poll (one reading may be outside its limit), 10-second countdown with HOLD, ignition against hold-down clamps, lift-off. "Fly again" uses a short countdown.
+- Console: mission clock, station lights, planned path against real path, key numbers, radio log. The radio voice uses the device's own speech (menu switch).
+- ABORT (press twice) pulls the crew capsule away up to 40 km. Optional surprise drills: heat sensor, guidance drift, engine power loss.
+- Device-only settings in `nawaf-space`: `con`, `voice`, `drill`.
+
+### Space School (v58)
+
+- `space-learn.js`: ten lessons (working model, three facts, three questions), English and Arabic. Lessons 1 to 6 match missions 1 to 6 and open from the mission page. 10 XP per correct first answer. Synced as `progress.sps1` to `sps10`.
+- Twelve discoveries unlock by flying (device only, `nawaf-space.disc`) and appear as a card, in the radio log and in Space School.

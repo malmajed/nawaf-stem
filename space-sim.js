@@ -25,6 +25,10 @@ const PARTS={
   solidS: {kind:'solid', h:1.5,r:.8, m:.20,fuel:.32,thrust:34,isp:125,atmLoss:0},
   solidL: {kind:'solid', h:4.6,r:.8, m:.45,fuel:1.1,thrust:70,isp:155,atmLoss:0},
   side:   {kind:'side',  h:5.4,r:.55,m:.4,fuel:1.6,thrust:80,isp:170,atmLoss:0}, // each; always a pair
+  tankXL: {kind:'tank',  h:6.2,r:.8, m:.40,fuel:3.6},
+  eng9:   {kind:'engine',h:1.5,r:.8, m:1.1,thrust:235,isp:325,atmLoss:.08}, // nine small engines
+  les:    {kind:'top',   h:2.6,r:.4, m:.18}, // escape tower: pulls the capsule away
+  fair:   {kind:'top',   h:2.2,r:.95,m:.12}, // nose cone that covers a satellite
   fins:   {kind:'fins',  h:1.1,r:1.0,m:.08,S:3.2},
   legs:   {kind:'legs',  h:.9, r:1.3,m:.10}
 };
@@ -36,7 +40,8 @@ function build(design){
   let H=0;design.forEach(d=>H+=PARTS[d.p].h);
   let y=H,seg=design.filter(d=>d.p==='dec').length;const parts=[];let uid=0;
   design.forEach((d,i)=>{const P=PARTS[d.p];y-=P.h;const base={uid:uid++,id:d.p,row:i,seg,y:y+P.h/2,h:P.h,r:P.r,fuel:P.fuel||0,x:0};
-    if(d.p==='dec'){seg--;base.seg=seg}               // a decoupler leaves with the stage below it
+    if(d.p==='dec'){seg--;base.seg=seg;const up=design[i-1];if(up&&PARTS[up.p].kind==='engine')base.sh=PARTS[up.p].h}
+    if(d.p==='fair'&&design[i+1]&&design[i+1].p==='sat')base.sh=PARTS.sat.h;               // a decoupler leaves with the stage below it
     parts.push(base);
     if(d.fins)parts.push({uid:uid++,id:'fins',row:i,seg:base.seg,y:y+PARTS.fins.h/2,h:PARTS.fins.h,r:PARTS.fins.r,fuel:0,x:0});
     if(d.legs)parts.push({uid:uid++,id:'legs',row:i,seg:base.seg,y:y+PARTS.legs.h/2-.35,h:PARTS.legs.h,r:PARTS.legs.r,fuel:0,x:0});
@@ -55,6 +60,7 @@ function stagePlan(parts){
   segs.forEach((k,i)=>{const has=parts.some(p=>p.seg===k&&['engine','solid','side'].includes(PARTS[p.id].kind));
     if(i>0)plan.push({t:'sep',seg:k,ignite:has});else if(has)plan.push({t:'ignite',seg:k});
     if(parts.some(p=>p.seg===k&&p.id==='side'))plan.push({t:'drop',seg:k})});
+  if(parts.some(p=>p.id==='fair')){let i=plan.length;while(i>0&&!(plan[i-1].t==='sep'&&!plan[i-1].ignite))i--;plan.splice(i>0?i-1:plan.length,0,{t:'fair'})}
   if(parts.some(p=>p.id==='chute'))plan.push({t:'chute'});
   return plan;
 }
@@ -82,8 +88,9 @@ function checks(design){
   c.push({k:'twr',ok:!!firstSeg&&firstSeg.twr>1.15,v:firstSeg?firstSeg.twr:0});
   let blocked=false;design.forEach((d,i)=>{if(PARTS[d.p].kind==='engine'||PARTS[d.p].kind==='solid'){const n=design[i+1];if(n&&n.p!=='dec')blocked=true}});
   c.push({k:'clear',ok:!blocked});
-  c.push({k:'stable',ok:a.stable>-.15||a.dv<450,v:a.stable});
-  if(ids.includes('capsule'))c.push({k:'chute',ok:ids[0]==='chute'});
+  const s0=design.map(d=>d.p).lastIndexOf('dec');const steer=design.slice(s0+1).some(d=>d.p==='eng9'||d.p==='engL');
+  c.push({k:'stable',ok:a.stable>-.15||a.dv<450||steer,steer:steer&&a.stable<=-.15,v:a.stable});
+  if(ids.includes('capsule'))c.push({k:'chute',ok:ids.includes('chute')});if(ids.includes('sat'))c.push({k:'fair',ok:ids.includes('fair')});
   return{list:c,a,go:!c.some(x=>x.hard&&!x.ok)};
 }
 
@@ -120,7 +127,7 @@ const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return
 class Flight{
   constructor(design){this.parts=build(design);this.design=design;this.plan=stagePlan(this.parts);this.stageI=0;this.body='home';this.t=0;this.met=0;
     this.ang=Math.PI/2;this.om=0;this.throttle=1;this.turn=0;this.sas='hold';this.hold=this.ang;this.active=-1;this.landed=true;this.pad=true;this.dead=false;this.chute=0;this.chuteState='stowed';this.heat=0;this.maxHeat=0;this.thrust=0;this.acc=0;
-    this.vx=0;this.vy=0;this.x=0;this.y=HOME.R+comOf(this.parts)-bottomOf(this.parts);this.events=[];this.debris=[];
+    this.vx=0;this.vy=0;this.x=0;this.y=HOME.R+comOf(this.parts)-bottomOf(this.parts);this.events=[];this.debris=[];this.engK=1;this.bias=0;this.clamp=false;this.esc=0;this.q=0;this.qMax=0;this.aoa=0;
     this.st={maxAlt:0,maxSpeed:0,space:false,orbit:false,moonOrbit:false,moonLand:false,home:false,satOrbit:null,lost:0,crew:this.parts.some(p=>p.id==='capsule'),launched:false};this.refresh()}
   refresh(){this.m=massOf(this.parts);this.com=comOf(this.parts);this.bot=bottomOf(this.parts);this.top=topOf(this.parts);let I=0;this.parts.forEach(p=>{const q=PARTS[p.id].m+p.fuel;I+=q*((p.y-this.com)**2+p.h*p.h/12+p.r*p.r/4+p.x*p.x)});this.I=Math.max(I,.12);this.cp=cpOf(this.parts);this.wheel=this.parts.reduce((a,p)=>a+(PARTS[p.id].wheel||0),0);this.finS=this.parts.filter(p=>p.id==='fins').length*PARTS.fins.S}
   get B(){return BODY[this.body]}
@@ -138,11 +145,18 @@ class Flight{
   split(gone){const keep=this.parts.filter(p=>!gone.includes(p));if(!gone.length||!keep.length)return;const c0=this.com;this.parts=keep;this.refresh();const cx=Math.cos(this.ang),sy=Math.sin(this.ang);const dc=comOf(gone)-c0;
     this.debris.push({parts:gone,com:comOf(gone),x:this.x+cx*dc,y:this.y+sy*dc,vx:this.vx-cx*1.6,vy:this.vy-sy*1.6,ang:this.ang,om:(this.debris.length%2?-.12:.12),body:this.body,m:massOf(gone),life:0});if(this.debris.length>6)this.debris.shift();
     this.x+=cx*(this.com-c0);this.y+=sy*(this.com-c0);this.vx+=cx*.4;this.vy+=sy*.4}
+  /* throw parts off the top: the tower flies forward, the nose cone opens in two halves */
+  shed(id){const gone=this.parts.filter(p=>p.id===id);if(!gone.length||gone.length===this.parts.length)return;const n=this.debris.length;const vx=this.vx,vy=this.vy;this.split(gone);this.vx=vx;this.vy=vy;const d=this.debris[this.debris.length-1];const cx=Math.cos(this.ang),sy=Math.sin(this.ang);
+    if(id==='les'){d.vx=vx+cx*26+sy*7;d.vy=vy+sy*26-cx*7;d.fire=1.2}
+    else{const mk=k=>Object.assign({},d,{half:k,vx:vx+sy*k*5+cx*1.5,vy:vy-cx*k*5+sy*1.5,om:-k*.45});this.debris.pop();this.debris.push(mk(1),mk(-1))}}
+  /* emergency: the capsule leaves the rocket */
+  abort(){if(this.dead||this.st.aborted)return false;const pod=this.parts.find(p=>p.id==='capsule');if(!pod)return false;const keep=['capsule','chute','les'];const gone=this.parts.filter(p=>!keep.includes(p.id)&&!(p.id==='shield'&&p.row===pod.row+1));this.split(gone);this.st.aborted=true;this.st.launched=true;this.clamp=false;this.active=-1;this.stageI=this.plan.length;const les=this.parts.some(p=>p.id==='les');this.esc=les?1.5:.5;this.escA=les?62:22;if(this.parts.some(p=>p.id==='chute'))this.chuteState='armed';this.sas='hold';this.hold=Math.atan2(this.y,this.x)-(this.landed?.22:0);if(!this.landed)this.hold=this.ang;this.landed=false;this.pad=false;this.ev('abort',les);return true}
   stage(){if(this.dead)return null;const s=this.plan[this.stageI];if(!s)return null;this.stageI++;
     if(s.t==='ignite'){this.active=s.seg;this.met=0;this.st.launched=true;this.ev('ignite')}
     if(s.t==='sep'){this.split(this.parts.filter(p=>p.seg<s.seg));this.active=s.seg;this.st.launched=true;this.ev('sep',s.ignite)}
     if(s.t==='drop'){this.split(this.parts.filter(p=>p.seg===s.seg&&p.id==='side'));this.ev('drop')}
-    if(s.t==='chute'){this.chuteState='armed';this.ev('armed')}
+    if(s.t==='fair'){this.shed('fair');this.ev('fair')}
+    if(s.t==='chute'){this.shed('les');this.chuteState='armed';this.ev('armed')}
     return s}
   coasting(){return this.thrust===0&&(this.throttle===0||!this.canBurn())&&this.rho===0&&!this.landed&&!this.dead}
   canBurn(){const e=this.segParts(['engine']).length&&this.segParts(['tank']).some(p=>p.fuel>1e-6);return!!(e||this.segParts(['solid','side']).some(p=>p.fuel>1e-6))}
@@ -152,22 +166,26 @@ class Flight{
     if(this.dead)return;this.t+=dt;if(this.st.launched)this.met+=dt;const B=this.B;let r=this.r,ux=this.x/r,uy=this.y/r;const rho=this.rho,cx=Math.cos(this.ang),sy=Math.sin(this.ang);
     // engines
     let T=0,gim=0;const tk=this.segParts(['tank']);const loss=rho/HOME.rho0;if(this.active>=0){
-      let need=0,Tl=0;if(this.throttle>0)this.segParts(['engine']).forEach(p=>{const P=PARTS[p.id];need+=P.thrust*this.throttle/(P.isp*g0)*dt;Tl+=P.thrust*this.throttle*(1-P.atmLoss*loss)});
+      let need=0,Tl=0;if(this.throttle>0)this.segParts(['engine']).forEach(p=>{const P=PARTS[p.id];const k=this.throttle*this.engK;need+=P.thrust*k/(P.isp*g0)*dt*(this.clamp?.1:1);Tl+=P.thrust*k*(1-P.atmLoss*loss)});
       if(need>0){const f=burnLiquid(tk,need);if(f>0){T+=Tl*f;gim=Tl*f}if(f>0&&f<1)this.ev('empty')}
       this.segParts(['solid','side']).forEach(p=>{const P=PARTS[p.id];if(p.fuel>0){p.fuel=Math.max(0,p.fuel-P.thrust/(P.isp*g0)*dt);T+=P.thrust;if(!p.fuel)this.ev('empty')}})}
-    this.thrust=T;if(T>0)this.refresh();
+    this.thrust=T;if(T>0)this.refresh();if(this.esc>0){this.esc-=dt;T+=this.m*this.escA;if(this.esc<=0){this.shed('les')}}
     const m=this.m,gacc=B.mu/(r*r);
-    if(this.landed){this.vx=this.vy=0;this.om=0;if(T*(cx*ux+sy*uy)/m>gacc){this.landed=false;if(this.pad){this.pad=false;this.ev('liftoff')}else this.ev('takeoff');this.hold=this.ang}else return}
+    if(this.landed){this.vx=this.vy=0;this.om=0;if(this.clamp)return;if(T*(cx*ux+sy*uy)/m>gacc){this.landed=false;if(this.pad){this.pad=false;this.ev('liftoff')}else this.ev('takeoff');this.hold=this.ang}else return}
     // air
     const v=this.speed;const q=.5*rho*v*v/1000; // kPa
+    this.q=q;if(this.vspeed>0&&!this.st.aborted&&this.body==='home'){if(q>this.qMax)this.qMax=q;else if(q<this.qMax*.96&&this.qMax>8&&!this.saidQ){this.saidQ=1;this.ev('maxq')}if(v>340&&rho>.01&&!this.saidM){this.saidM=1;this.ev('mach')}}
+    if(this.r-B.R>25000&&this.body==='home'&&this.vspeed>0&&this.parts.some(p=>p.id==='les')){this.shed('les');this.ev('les')}
+    this.aoa=v>20&&rho>.003?Math.abs(wrap(this.ang-Math.atan2(this.vy,this.vx))):0;
     let ax=-gacc*ux+T*cx/m,ay=-gacc*uy+T*sy/m,tq=0;
-    if(rho>0&&v>.5){const dA=wrap(this.ang-Math.atan2(this.vy,this.vx)),gust=v>20?(.10*Math.sin(this.met*1.3)+.06*Math.sin(this.met*.73+1))*Math.min(1,rho*1.5)*Math.min(1,v/260)**2*(this.finS?.4:1):0,sn=Math.sin(dA+gust);const rmax=.85;let CdA=Math.PI*rmax*rmax*(Math.cos(dA)>0?.32:.95)+Math.abs(sn)*this.cp.S*1.3;CdA+=this.parts.filter(p=>p.id==='side').length*.35+this.finS*.02;
+    if(rho>0&&v>.5){const dA=wrap(this.ang-Math.atan2(this.vy,this.vx)),gust=v>20?(.10*Math.sin(this.met*1.3)+.06*Math.sin(this.met*.73+1))*Math.min(1,rho*1.5)*Math.min(1,v/260)**2*(this.finS?.4:1):0,sn=Math.sin(dA+gust);const rmax=.85;let CdA=Math.PI*rmax*rmax*(Math.cos(dA)>0?.32:.95)+Math.abs(sn)*this.cp.S*1.3;CdA+=this.parts.filter(p=>p.id==='side').length*.35+this.finS*.02;if(this.parts.length>1&&this.parts.some(p=>p.id==='sat')&&!this.parts.some(p=>p.id==='fair'))CdA+=1.1;
       if(this.chuteState==='armed'&&this.r-B.R<2500&&v<320&&this.vspeed<20){this.chuteState='open';this.ev('chute')}
       if(this.chuteState==='open'){this.chute=Math.min(this.r-B.R>600?.24:1,this.chute+dt/2.5)}
       let D=q*CdA;if(this.chute>0)D+=Math.min(q*400*this.chute*this.chute,m*45);
       ax-=D*this.vx/v/m;ay-=D*this.vy/v/m;
       tq-=q*sn*this.cp.S*1.5*(this.com-this.cp.y);
       if(this.chute>0){const up=Math.atan2(uy,ux);tq=-wrap(this.ang-up)*this.I*4*Math.max(.5,this.chute)-this.om*this.I*3}
+      if(this.st.aborted&&this.parts.some(p=>p.id==='les'))tq=wrap(this.hold-this.ang)*this.I*6-this.om*this.I*5;
       this.om*=Math.exp(-dt*Math.min(1.2,q*.05));
       // heating matters on the way down
       const side=Math.sqrt(Math.max(0,1-(this.vspeed/v)**2)),flux=Math.sqrt(rho)*v*v*v/1e7*(.2+.8*side);const bottomShield=this.parts.some(p=>p.id==='shield'&&p.y-p.h/2<=this.bot+.01)&&Math.cos(dA)<-.3;const inp=this.vspeed<0?flux*(bottomShield?.12:1):flux*.12;this.heat+=(inp-this.heat*.02)*dt;
@@ -177,14 +195,14 @@ class Flight{
     const lever=Math.max(.5,this.com-this.bot);const Tm=this.wheel+gim*.12*lever+Math.min(this.finS*q*.22,40)*(this.finS?1:0);let cmd=0;
     if(this.sas==='off')cmd=this.turn;
     else{let des;if(this.turn){des=this.turn*.55;this.hold=this.ang+this.om*.25}else{let tgt=this.hold;if((this.sas==='pro'||this.sas==='retro')&&v>4)tgt=Math.atan2(this.vy,this.vx)+(this.sas==='retro'?Math.PI:0);else if(this.sas==='retro'||this.sas==='up')tgt=Math.atan2(uy,ux);else if(this.sas==='pro')tgt=this.ang;
-        if(this.sas==='retro'&&this.body==='moon'&&this.height<60&&v<12)tgt=Math.atan2(uy,ux);const e=wrap(tgt-this.ang);des=Math.max(-.7,Math.min(.7,e*1.6))}
+        if(this.sas==='retro'&&this.body==='moon'&&this.height<60&&v<12)tgt=Math.atan2(uy,ux);const e=wrap(tgt+this.bias-this.ang);des=Math.max(-.7,Math.min(.7,e*1.6))}
       cmd=Math.max(-1,Math.min(1,(des-this.om)*this.I/(Tm*.12+1e-6)))}
     if(this.chute<.2)tq+=cmd*Tm;
     this.om+=tq/this.I*dt;this.om=Math.max(-4,Math.min(4,this.om));this.ang=wrap(this.ang+this.om*dt);
     this.acc=Math.hypot(ax+gacc*ux,ay+gacc*uy)/g0;
     this.vx+=ax*dt;this.vy+=ay*dt;this.x+=this.vx*dt;this.y+=this.vy*dt;
     this.ground();this.track()}
-  ground(){const r=this.r,sup=this.support();if(r-this.B.R>sup)return;const v=this.speed;const legs=this.parts.some(p=>p.id==='legs'&&p.seg===Math.min.apply(null,this.parts.map(q=>q.seg)));const tilt=Math.abs(this.pitch);const lim=legs&&tilt<.5?14:9.5;
+  ground(){const r=this.r,sup=this.support();if(r-this.B.R>sup)return;if(this.vspeed>0&&this.thrust>0)return;const v=this.speed;const legs=this.parts.some(p=>p.id==='legs'&&p.seg===Math.min.apply(null,this.parts.map(q=>q.seg)));const tilt=Math.abs(this.pitch);const lim=legs&&tilt<.5?14:9.5;
     if(v>lim*2.4||!this.parts.some(p=>PARTS[p.id].kind==='pod'))return this.crash('ground');
     if(v>lim){const pod=this.parts.find(p=>PARTS[p.id].kind==='pod');const low=this.parts.filter(p=>p.y<pod.y&&p.uid!==pod.uid);if(low.length){this.st.lost+=low.length;this.parts=this.parts.filter(p=>!low.includes(p));this.active=-1;this.refresh();this.ev('rough')}else return this.crash('ground')}
     const up=Math.atan2(this.y,this.x);if(tilt<.42)this.ang=up;else this.ang=up+Math.sign(this.pitch)*Math.PI/2*.97;
@@ -209,6 +227,8 @@ const climbTilt=h=>h<600?0:Math.min(1.5,1.5*Math.pow((h-600)/33000,.55));
 /* fastest speed from which the engine can still stop before the ground */
 const safeSpeed=(h,a)=>Math.max(4,Math.sqrt(2*Math.max(.3,a*.62)*Math.max(0,h-8)));
 
-const API={PARTS,HOME,MOON,BODY,build,analyse,checks,stagePlan,elements,predict,moonState,moonLead,moonWait,Flight,climbTilt,safeSpeed,wrap,isHost,isSideHost,massOf,comOf,bottomOf,topOf,g0};
+/* the flight computer's planned path for this rocket: [time, height, distance along the ground, speed] */
+function nominal(design,orbit){const f=new Flight(design);const out=[];f.stage();let n=0;while(n++<9000&&!f.dead){const p=f.plan[f.stageI];if(p&&((p.t==='sep'&&p.ignite&&!f.canBurn())||(p.t==='drop'&&f.segParts(['side']).every(x=>!x.fuel))))f.stage();if(orbit){f.hold=Math.atan2(f.y,f.x)-climbTilt(f.r-HOME.R);f.throttle=f.el.ap-HOME.R>orbit?0:1}f.step(.04);if(n%25===1)out.push([f.met,f.height,(Math.PI/2-Math.atan2(f.y,f.x))*HOME.R,f.speed]);if(f.met>3&&(f.vspeed<0||f.landed))break}return out}
+const API={nominal,PARTS,HOME,MOON,BODY,build,analyse,checks,stagePlan,elements,predict,moonState,moonLead,moonWait,Flight,climbTilt,safeSpeed,wrap,isHost,isSideHost,massOf,comOf,bottomOf,topOf,g0};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;else G.SPSIM=API;
 })(typeof globalThis!=='undefined'?globalThis:this);
